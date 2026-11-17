@@ -185,12 +185,11 @@ void sample_branchless_neutron_reaction(Particle& p)
   // Sample reaction
   const auto& micro {p.neutron_xs(i_nuclide)};
   double sigma_s = micro.total - micro.absorption;
-  double nu_sigma_t = sigma_s + micro.nu_fission;
   const double wgt_branchless =
     p.wgt() * (micro.nu_fission / simulation::keff + sigma_s) / micro.total;
 
   // There is probably a cleaner way to do this...
-  double prob_fission = micro.nu_fission / nu_sigma_t;
+  double prob_fission = micro.nu_fission / simulation::keff / (micro.nu_fission / simulation::keff + sigma_s);
   double sampled_probability = prn(p.current_seed());
 
   // Create fission bank sites. Note that while a fission reaction is sampled,
