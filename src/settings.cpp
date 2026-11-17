@@ -888,7 +888,7 @@ void read_settings_xml(pugi::xml_node root)
     }
     if (check_for_node(node_cutoff, "splitting_weight")) {
       splitting_weight_cutoff =
-        std::stod(get_node_value(node_cutoff, "spliting_weight"));
+        std::stod(get_node_value(node_cutoff, "splitting_weight"));
     }
     if (check_for_node(node_cutoff, "weight_split")) {
       weight_split = std::stod(get_node_value(node_cutoff, "weight_split"));
