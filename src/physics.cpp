@@ -1353,7 +1353,7 @@ const double compute_precursor_eq_weight(
   if (settings::combined_precursor) {
     double nu_d_tot = nuc->nu(E_in, Nuclide::EmissionMode::delayed);
 
-    double lambda_b;
+    double lambda_b = 0.0;
     for (int group = 1; group < nuc->n_precursor_; ++group) {
       double decay_rate = rx.products_[group].decay_rate_;
       double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
@@ -1367,14 +1367,14 @@ const double compute_precursor_eq_weight(
       double beta_i = nu_d / nu_t;
       gamma_i *= lambda_b / decay_rate;
       sum += gamma_i * beta_i / decay_rate;
-      sum /= settings::mean_generation_time;
     }
+    sum /= settings::mean_generation_time;
   } else {
     int group = sample_delay_group(i_nuclide, rx, E_in, seed);
     double decay_rate = rx.products_[group].decay_rate_;
-    double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
-    double beta_i = nu_d / nu_t;
-    sum = nu_d / (settings::mean_generation_time * decay_rate);
+    double nu_d_i = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
+    double beta_i = nu_d_i / nu_t;
+    sum = nu_d_i / (settings::mean_generation_time * decay_rate);
     p.delayed_group() = group;
   }
   const double eq_wgt = p.wgt() * sum / simulation::keff;
