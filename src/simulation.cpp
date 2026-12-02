@@ -634,7 +634,7 @@ void initialize_kinetic_batch()
     // Run some criticality generations to decorrelate batches for eigenvalue
     // simulations
     if (settings::n_decorrelate_generations > 0) {
-      // Run decorrelation generatiosn
+      // Run decorrelation generation
       decorrelate_kinetic_eigenvalue_batch();
     } else {
       simulation::source_bank = simulation::initial_source_bank;
@@ -647,6 +647,7 @@ void initialize_kinetic_batch()
     // Force all particles to have a time of zero
     set_bank_times_to_zero();
 
+    // TODO: remove relaxation approach in favor of Claude's suggestion
     if (settings::n_relaxation_timesteps > 0) {
       // Relax kinetic generation time domain
       openmc_relax_kinetic_batch();
@@ -777,7 +778,7 @@ void initialize_generation()
         !simulation::is_initial_condition &&
           simulation::is_decorrelation_generation)) {
     // Only clear out the fission bank if running a steady state simulation, the
-    // IC of a kinetic simulation, or decorrelateing a kinetic simulation batch
+    // IC of a kinetic simulation, or decorrelating a kinetic simulation batch
     simulation::fission_bank.resize(0);
 
     // Count source sites if using uniform fission source weighting
@@ -827,6 +828,9 @@ void finalize_generation()
       !simulation::is_decorrelation_generation) {
     double k_dynamic = global_tally_production /
                        (global_tally_absorption + global_tally_leakage);
+    fmt::print("global prod for this generation: {:8.5f}\n", global_tally_production);
+    fmt::print("global abs for this generation: {:8.5f}\n", global_tally_absorption);
+    fmt::print("global leak for this generation: {:8.5f}\n", global_tally_leakage);
     simulation::k_dynamic[simulation::current_gen - 1] = k_dynamic;
   }
   gt(GlobalTally::LEAKAGE, TallyResult::VALUE) += global_tally_leakage;
@@ -881,10 +885,14 @@ void finalize_generation()
       sort_census_bank(simulation::time_census_bank,
         simulation::time_progeny_per_particle, simulation::combined_work_index);
 
+      fmt::print("Pre-comb neutron bank size: {:8d}\n", simulation::time_census_bank.size());
+      fmt::print("Pre-comb precursor bank total weight: {:8.5f}\n", simulation::cumulative_weight[simulation::time_census_bank.size() - 1]);
       // Distribute time census bank across processors evenly
       synchronize_bank(simulation::time_census_bank, simulation::source_bank,
         settings::n_particles, simulation::combined_work_per_rank,
         simulation::work_index, simulation::average_neutron_weight);
+      fmt::print("Post-comb neutron bank size: {:8d}\n", simulation::source_bank.size());
+      fmt::print("Average neutron weight for this generation: {:8.5f}\n", simulation::average_neutron_weight);
       if (settings::neutron_weighted_comb)
         simulation::weighted_comb = false;
     }
@@ -899,10 +907,15 @@ void finalize_generation()
         simulation::precursor_progeny_per_particle,
         simulation::combined_work_index);
       // Distribute also precursors source sites
+      int pp = simulation::precursor_shared_bank.size();
+      fmt::print("Pre-comb precursor bank size: {:8d}\n", simulation::precursor_shared_bank.size());
+      fmt::print("Pre-comb precursor bank total weight: {:8.5f}\n", simulation::cumulative_weight[simulation::precursor_shared_bank.size() - 1]);
       synchronize_bank(simulation::precursor_shared_bank,
         simulation::precursor_source_bank, settings::n_precursor_particles,
         simulation::combined_work_per_rank, simulation::precursor_work_index,
         simulation::average_precursor_weight);
+      fmt::print("Post-comb precursor bank size: {:8d}\n", simulation::precursor_source_bank.size());
+      fmt::print("Average precursor weight for this generation: {:8.5f}\n", simulation::average_precursor_weight);
       if (settings::precursor_weighted_comb &&
           !simulation::is_initial_condition &&
           !simulation::is_decorrelation_generation)
@@ -1250,7 +1263,7 @@ void transport_history_based()
       std::fill(simulation::precursor_progeny_per_particle.begin(),
         simulation::precursor_progeny_per_particle.end(), 0);
     }
-    // Set surival weight to average weight of neutrons if using branchless
+    // Set survial weight to average weight of neutrons if using branchless
     // collisions, as the average weight will change over time.
     if (settings::branchless_collision) {
       old_weight_survive = settings::weight_survive;
@@ -1414,7 +1427,7 @@ void set_bank_times_to_zero()
   for (int64_t i_work = 1; i_work <= simulation::work_per_rank; ++i_work) {
     simulation::source_bank[i_work - 1].time = 0.0;
     simulation::source_bank[i_work - 1].time_bound_idx = 1;
-    simulation::source_bank[i_work - 1].wgt = 1.0;
+    //simulation::source_bank[i_work - 1].wgt = 1.0;
   }
   if (settings::forced_decay) {
 #pragma omp parallel for schedule(runtime)
@@ -1425,7 +1438,7 @@ void set_bank_times_to_zero()
       precursor_site.time = 0.0;
       precursor_site.time_born = 0.0;
       precursor_site.time_bound_idx = 1;
-      precursor_site.wgt = 1.0;
+     // precursor_site.wgt = 1.0;
     }
   }
 }
@@ -1459,8 +1472,8 @@ void forced_precursor_decay(Particle& p, int64_t i_work)
   // Apply angle out
   p.u() = rotate_angle(p.u(), mu, nullptr, seed);
 
-  // Split or russian roulette precursor particle
-  // TODO: add control flow to prevent pathological spliting rouletting?
+  // Split or russian roulette neutron spawned from precursor particle
+  // TODO: add control flow to prevent pathological splitting rouletting?
   apply_russian_roulette(p);
   apply_splitting(p);
 
