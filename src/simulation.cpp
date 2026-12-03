@@ -1507,8 +1507,8 @@ int sample_forced_decay(Particle& p, SourceSite& precursor_site)
 
   double lambda_b = compute_lambda_b(precursor_site, rx);
 
-  double neutron_sum;
-  double precursor_sum;
+  double neutron_sum = 0.0;
+  double precursor_sum = 0.0;
   // Compute weight factors for forced decay neutron and precursor
   compute_forced_decay_weight_factors(
     rx, precursor_site, p, lambda_b, neutron_sum, precursor_sum);
@@ -1546,9 +1546,9 @@ double compute_lambda_b(SourceSite& precursor_site, const Reaction& rx)
   double& E_in = precursor_site.E;
 
   // compute lambda_b if needed (precursor site is from equilibrium calculation)
-  double lambda_b;
+  double lambda_b = 0.0;
   if (precursor_site.time_born == 0.0 && settings::combined_precursor) {
-    for (int group = 1; group < nuc->n_precursor_; ++group) {
+    for (int group = 1; group <= nuc->n_precursor_; ++group) {
       double decay_rate = rx.products_[group].decay_rate_;
       double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
       lambda_b += nu_d / decay_rate;
@@ -1570,7 +1570,7 @@ void compute_forced_decay_weight_factors(const Reaction& rx,
   if (settings::combined_precursor) {
     const auto& nuc {data::nuclides[precursor_site.i_nuclide]};
     double nu_d_tot = nuc->nu(E_in, Nuclide::EmissionMode::delayed);
-    for (int group = 1; group < nuc->n_precursor_; ++group) {
+    for (int group = 1; group <= nuc->n_precursor_; ++group) {
       double decay_rate = rx.products_[group].decay_rate_;
       double exp = std::exp(-1.0 * dt * decay_rate);
       double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
@@ -1603,12 +1603,12 @@ int sample_precursor_delay_group(const Reaction& rx, SourceSite& precursor_site,
   double xi = prn(seed) * neutron_sum;
   double prob = 0.0;
   int group;
-  for (group = 1; group < nuc->n_precursor_; ++group) {
+  for (group = 1; group <= nuc->n_precursor_; ++group) {
     double decay_rate = rx.products_[group].decay_rate_;
     double exp = std::exp(-1.0 * dt * decay_rate);
     double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
     double gamma_i = nu_d / nu_d_tot;
-    if (precursor_site.time_born = 0.0) {
+    if (precursor_site.time_born == 0.0) {
       gamma_i *= lambda_b / decay_rate;
     }
     prob += gamma_i * decay_rate * exp;

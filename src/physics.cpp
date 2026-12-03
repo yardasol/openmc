@@ -1351,22 +1351,10 @@ const double compute_precursor_eq_weight(
   double sum = 0.0;
   double nu_t = nuc->nu(E_in, Nuclide::EmissionMode::total);
   if (settings::combined_precursor) {
-    double nu_d_tot = nuc->nu(E_in, Nuclide::EmissionMode::delayed);
-
-    double lambda_b = 0.0;
-    for (int group = 1; group < nuc->n_precursor_; ++group) {
+    for (int group = 1; group <= nuc->n_precursor_; ++group) {
       double decay_rate = rx.products_[group].decay_rate_;
       double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
-      lambda_b += nu_d / decay_rate;
-    }
-    lambda_b = nu_d_tot / lambda_b;
-    for (int group = 1; group < nuc->n_precursor_; ++group) {
-      double decay_rate = rx.products_[group].decay_rate_;
-      double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
-      double gamma_i = nu_d / nu_d_tot;
-      double beta_i = nu_d / nu_t;
-      gamma_i *= lambda_b / decay_rate;
-      sum += gamma_i * beta_i / decay_rate;
+      sum += (nu_d / nu_t) / decay_rate;
     }
     sum /= settings::mean_generation_time;
   } else {
