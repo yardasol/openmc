@@ -1349,7 +1349,6 @@ const double compute_precursor_eq_weight(
   // Eigenvalue equilibrium weight from "A time-dependent Monte Carlo
   // simulation for nuclear reactor dynamics using GPUs", B. Molnar (2019)
   double sum = 0.0;
-  double nu_t = nuc->nu(E_in, Nuclide::EmissionMode::total);
   if (settings::combined_precursor) {
     double nu_d_tot = nuc->nu(E_in, Nuclide::EmissionMode::delayed);
 
