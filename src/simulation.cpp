@@ -1579,18 +1579,16 @@ void compute_forced_decay_weight_factors(const Reaction& rx,
         gamma_i *= lambda_b / decay_rate;
       }
       // LSH Approach
-      neutron_sum += gamma_i * decay_rate * exp;
+      // neutron_sum += gamma_i * decay_rate * exp;
+      // precursor_sum += gamma_i * exp;
+      neutron_sum += gamma_i * (1.0 - exp);
       precursor_sum += gamma_i * exp;
-      //neutron_sum += gamma_i * (1.0 - exp);
-      //precursor_sum += gamma_i * exp;
     }
   } else {
     double decay_rate = rx.products_[precursor_site.delayed_group].decay_rate_;
     double exp = std::exp(-1.0 * dt * decay_rate);
-    neutron_sum = decay_rate * exp;
+    neutron_sum = 1.0 - exp;
     precursor_sum = exp;
-    //neutron_sum = 1.0 - exp;
-    //precursor_sum = exp;
   }
 }
 
@@ -1605,7 +1603,7 @@ int sample_precursor_delay_group(const Reaction& rx, SourceSite& precursor_site,
   double xi = prn(seed) * neutron_sum;
   double prob = 0.0;
   int group;
-  for (group = 1; group < nuc->n_precursor_; ++group) {
+  for (group = 1; group <= nuc->n_precursor_; ++group) {
     double decay_rate = rx.products_[group].decay_rate_;
     double exp = std::exp(-1.0 * dt * decay_rate);
     double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
