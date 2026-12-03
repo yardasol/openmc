@@ -1374,9 +1374,10 @@ const double compute_precursor_eq_weight(
     p.delayed_group() = group;
   }
   // We need a macro xs, so multiply by the density
-  double N = model::materials[p.material()]->density();
-  double sigma_f = p.neutron_xs(i_nuclide).fission * N;
-  const double eq_wgt = p.wgt() * sum * sigma_f / simulation::keff * p.speed();
+  const auto& mat = model::materials[p.material()];
+  double N_i = mat->atom_density(mat->mat_nuclide_index_[i_nuclide]);
+  double sigma_f_i = p.neutron_xs(i_nuclide).fission * N_i;
+  const double eq_wgt = p.wgt() * sum * sigma_f_i / simulation::keff * p.speed();
 
   return eq_wgt;
 }
