@@ -1346,8 +1346,8 @@ const double compute_precursor_eq_weight(
   uint64_t* seed = p.current_seed();
   double E_in = p.E();
 
-  // Equilibrium weight based on point kinetics equilibrium precursor to neutron
-  // ratio
+  // Eigenvalue equilibrium weight from "A time-dependent Monte Carlo
+  // simulation for nuclear reactor dynamics using GPUs", B. Molnar (2019)
   double sum = 0.0;
   double nu_t = nuc->nu(E_in, Nuclide::EmissionMode::total);
   if (settings::combined_precursor) {
@@ -1363,21 +1363,20 @@ const double compute_precursor_eq_weight(
     for (int group = 1; group <= nuc->n_precursor_; ++group) {
       double decay_rate = rx.products_[group].decay_rate_;
       double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
-      double gamma_i = nu_d / nu_d_tot;
-      double beta_i = nu_d / nu_t;
-      gamma_i *= lambda_b / decay_rate;
-      sum += gamma_i * beta_i / decay_rate;
+      double gamma_i = (nu_d / nu_d_tot) * (lambda_b / decay_rate);
+      sum += gamma_i * nu_d / decay_rate;
     }
-    sum /= settings::mean_generation_time;
   } else {
     int group = sample_delay_group(i_nuclide, rx, E_in, seed);
     double decay_rate = rx.products_[group].decay_rate_;
-    double nu_d_i = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
-    double beta_i = nu_d_i / nu_t;
-    sum = nu_d_i / (settings::mean_generation_time * decay_rate);
+    double nu_d_m = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
+    sum = nu_d_m / decay_rate;
     p.delayed_group() = group;
   }
-  const double eq_wgt = p.wgt() * sum / simulation::keff;
+  // We need a macro xs, so multiply by the density
+  double N = model::materials[p.material()]->density();
+  double sigma_f = p.neutron_xs(i_nuclide).fission * N;
+  const double eq_wgt = p.wgt() * sum * sigma_f / simulation::keff * p.speed();
 
   return eq_wgt;
 }
