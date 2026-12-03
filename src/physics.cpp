@@ -1359,12 +1359,14 @@ const double compute_precursor_eq_weight(
   } else {
     int group = sample_delay_group(i_nuclide, rx, E_in, seed);
     double decay_rate = rx.products_[group].decay_rate_;
-    double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
-    sum = nu_d / decay_rate;
+    double nu_d_tot = nuc->nu(E_in, Nuclide::EmissionMode::delayed);
+    sum = nu_d_tot / decay_rate;
     p.delayed_group() = group;
   }
   // We need a macro xs, so multiply by the density
-  double N = model::materials[p.material()]->density();
+  const auto& mat = model::materials[p.material()];
+  int i_nuc_mat = mat->mat_nuclide_index_[i_nuclide];
+  double N = mat->atom_density(i_nuc_mat);
   double sigma_f = p.neutron_xs(i_nuclide).fission * N;
   const double eq_wgt = p.wgt() * sum * sigma_f / simulation::keff * p.speed();
 
