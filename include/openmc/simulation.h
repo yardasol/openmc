@@ -170,10 +170,11 @@ void forced_precursor_decay(Particle& p, int64_t i_work);
 int sample_forced_decay(Particle& p, SourceSite& precursor_site);
 double compute_lambda_b(SourceSite& precursor_site, const Reaction& rx);
 void compute_forced_decay_weight_factors(const Reaction& rx,
-  SourceSite& precursor_site, Particle& p, double lambda_b, double& neutron_sum,
-  double& precursor_sum);
+  SourceSite& precursor_site, double lambda_b, double& neutron_sum,
+  double& precursor_sum, double& prob_sum, std::vector<double>& probs,
+  double dt, double age);
 int sample_precursor_delay_group(const Reaction& rx, SourceSite& precursor_site,
-  Particle& p, double lambda_b, double neutron_sum, uint64_t* seed);
+  double prob_sum, const std::vector<double>& probs, uint64_t* seed);
 //! Compute dynamic multiplication factor
 void calculate_average_k_dynamic(int t_idx);
 

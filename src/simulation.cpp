@@ -1500,37 +1500,40 @@ int sample_forced_decay(Particle& p, SourceSite& precursor_site)
   uint64_t* seed = p.current_seed();
   const auto& nuc {data::nuclides[precursor_site.i_nuclide]};
   auto& rx = *nuc->fission_rx_[precursor_site.i_fission_rx];
-
-  // Sample decay time
-  double dt = settings::time_census_boundaries[p.time_bound_idx()] - p.time();
-  p.time() += dt * prn(seed);
+  // Set up for weight computation
+  double t_p = p.time();
+  double dt = settings::time_census_boundaries[p.time_bound_idx()] - t_p;
+  double age = t_p - precursor_site.time_born;
 
   double lambda_b = compute_lambda_b(precursor_site, rx);
 
   double neutron_sum = 0.0;
   double precursor_sum = 0.0;
+  double prob_sum = 0.0;
+  std::array<double> probs;
+  probs.reserve(nuc->n_precursor_);
+
   // Compute weight factors for forced decay neutron and precursor
-  compute_forced_decay_weight_factors(
-    rx, precursor_site, p, lambda_b, neutron_sum, precursor_sum);
+  compute_forced_decay_weight_factors(rx, precursor_site, lambda_b, neutron_sum,
+    precursor_sum, prob_sum, probs, dt, age);
 
   int group;
   if (settings::combined_precursor) {
     // Sample delay group of combined precursor particle
-    group = sample_precursor_delay_group(
-      rx, precursor_site, p, lambda_b, neutron_sum, seed);
+    group =
+      sample_precursor_delay_group(rx, precursor_site, prob_sum, probs, seed);
   } else {
     group = precursor_site.delayed_group;
   }
 
   p.wgt() = precursor_site.wgt * neutron_sum;
-  // LSH Approach
-  // if (settings::combined_precursor) {
-  //  double dt = settings::time_census_boundaries[p.time_bound_idx()] -
-  //              settings::time_census_boundaries[p.time_bound_idx() - 1];
-  //  p.wgt() *= dt;
-  //}
-
   p.wgt_last() = p.wgt();
+
+  // AI slop rec for lower variance emmission time sampling than uniform
+  // sampling
+  double lam = rx.products_[group].decay_rate_;
+  double q_g = -std::expm1(-lam * dt); // 1 − e^{−λΔt}
+  p.time() = t_p - std::log1p(-prn(seed) * q_g) / lam;
 
   precursor_site.wgt *= precursor_sum;
   precursor_site.time = settings::time_census_boundaries[p.time_bound_idx()];
@@ -1560,58 +1563,56 @@ double compute_lambda_b(SourceSite& precursor_site, const Reaction& rx)
 }
 
 void compute_forced_decay_weight_factors(const Reaction& rx,
-  SourceSite& precursor_site, Particle& p, double lambda_b, double& neutron_sum,
-  double& precursor_sum)
+  SourceSite& precursor_site, double lambda_b, double& neutron_sum,
+  double& precursor_sum, double& prob_sum, std::vector<double>& probs,
+  double dt, double age)
 {
-  double dt = p.time() - precursor_site.time_born;
   double& E_in = precursor_site.E;
 
   // Compute weight factors for forced decay neutron and precursor
   if (settings::combined_precursor) {
     const auto& nuc {data::nuclides[precursor_site.i_nuclide]};
     double nu_d_tot = nuc->nu(E_in, Nuclide::EmissionMode::delayed);
+    double G = 0.0;
     for (int group = 1; group <= nuc->n_precursor_; ++group) {
       double decay_rate = rx.products_[group].decay_rate_;
       double exp = std::exp(-1.0 * dt * decay_rate);
+      double expm1 = -std::expm1(-1.0 * dt * decay_rate);
       double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
       double gamma_i = nu_d / nu_d_tot;
       if (precursor_site.time_born == 0.0) {
         gamma_i *= lambda_b / decay_rate;
       }
-      // LSH Approach
-      // neutron_sum += gamma_i * decay_rate * exp;
-      // precursor_sum += gamma_i * exp;
-      neutron_sum += gamma_i * (1.0 - exp);
+      // Account for decaying particle
+      gamma_i *= std::exp(-1.0 * age * decay_rate);
+      G += gamma_i;
+      double gq = gamma_i * expm1;
+      probs.push_back(gq);
+      neutron_sum += gq;
       precursor_sum += gamma_i * exp;
     }
+    prob_sum = neutron_sum;
+    neutron_sum /= G;
+    precursor_sum /= G;
   } else {
     double decay_rate = rx.products_[precursor_site.delayed_group].decay_rate_;
     double exp = std::exp(-1.0 * dt * decay_rate);
-    neutron_sum = 1.0 - exp;
+    double expm1 = -std::expm1(-1.0 * dt * decay_rate);
+    neutron_sum = expm1;
     precursor_sum = exp;
   }
 }
 
 int sample_precursor_delay_group(const Reaction& rx, SourceSite& precursor_site,
-  Particle& p, double lambda_b, double neutron_sum, uint64_t* seed)
+  double prob_sum, const std::vector<double>& probs, uint64_t* seed)
 {
-  double& E_in = precursor_site.E;
   const auto& nuc {data::nuclides[precursor_site.i_nuclide]};
-  double nu_d_tot = nuc->nu(E_in, Nuclide::EmissionMode::delayed);
 
-  double dt = p.time() - precursor_site.time_born;
-  double xi = prn(seed) * neutron_sum;
-  double prob = 0.0;
   int group;
+  double prob = 0.0;
+  double xi = prn(seed) * prob_sum;
   for (group = 1; group < nuc->n_precursor_; ++group) {
-    double decay_rate = rx.products_[group].decay_rate_;
-    double exp = std::exp(-1.0 * dt * decay_rate);
-    double nu_d = nuc->nu(E_in, Nuclide::EmissionMode::delayed, group);
-    double gamma_i = nu_d / nu_d_tot;
-    if (precursor_site.time_born == 0.0) {
-      gamma_i *= lambda_b / decay_rate;
-    }
-    prob += gamma_i * decay_rate * exp;
+    prob += probs[group - 1];
     if (xi < prob)
       break;
   }
